@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<link rel="manifest" href="manifest.json">
+<meta charset="UTF-8">
+<title>Kırılanlar</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#020617">
+
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;
+  font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  background:#020617;
+  color:#e5e7eb
+}
+.app{max-width:520px;margin:auto;padding:16px;min-height:100vh}
+header{text-align:center;margin-bottom:14px}
+h1{margin:4px 0;font-size:26px}
+.subtitle{font-size:13px;color:#9ca3af}
+
+.card{
+  background:#020617;
+  border:1px solid #1f2937;
+  border-radius:16px;
+  padding:12px;
+  margin-bottom:12px
+}
+input,textarea{
+  width:100%;
+  background:#020617;
+  border:1px solid #374151;
+  border-radius:12px;
+  padding:10px;
+  color:#e5e7eb;
+  margin-bottom:8px
+}
+textarea{min-height:80px;resize:vertical}
+.btn{
+  width:100%;
+  border:none;
+  border-radius:999px;
+  padding:10px;
+  background:#f97316;
+  color:#111827;
+  font-weight:700;
+  cursor:pointer
+}
+.btn-outline{
+  background:none;
+  border:1px solid #4b5563;
+  color:#9ca3af
+}
+.tabs{display:flex;gap:8px;margin-bottom:10px}
+.tab{
+  flex:1;text-align:center;padding:8px;
+  border-radius:999px;border:1px solid #374151;
+  cursor:pointer;font-size:13px;color:#9ca3af
+}
+.tab.active{background:#f97316;color:#111827}
+
+.entry{
+  border:1px solid #1f2937;
+  border-radius:14px;
+  padding:10px;
+  margin-bottom:10px
+}
+.entry-meta{
+  font-size:11px;color:#6b7280;
+  display:flex;justify-content:space-between;align-items:center
+}
+.like,.comment,.dm{cursor:pointer;color:#f97316;font-size:12px}
+
+.comment-box{margin-top:6px}
+.comment-item{font-size:12px;color:#9ca3af;margin-bottom:4px}
+
+#authView,#appView,#chatBox{display:none}
+#chatBox{
+  position:fixed;inset:0;background:#000000cc;
+  padding:16px
+}
+.chat-inner{
+  max-width:420px;margin:auto;
+  background:#020617;border-radius:12px;
+  padding:12px;border:1px solid #1f2937
+}
+.chat-messages{
+  height:260px;overflow-y:auto;
+  border:1px solid #374151;
+  padding:8px;border-radius:8px;margin-bottom:8px
+}
+</style>
+</head>
+
+<body>
+<div class="app">
+
+<header>
+  <h1>Kırılanlar</h1>
+  <div class="subtitle">Kırılanların sessiz buluşma noktası</div>
+</header>
+
+<!-- AUTH -->
+<div id="authView">
+  <div class="tabs">
+    <div class="tab active" id="loginTab">Giriş</div>
+    <div class="tab" id="registerTab">Kayıt</div>
+  </div>
+
+  <div class="card" id="loginBox">
+    <input id="loginEmail" placeholder="E-posta">
+    <input id="loginPassword" type="password" placeholder="Şifre">
+    <button class="btn" id="loginBtn">Giriş yap</button>
+  </div>
+
+  <div class="card" id="registerBox" style="display:none">
+    <input id="registerEmail" placeholder="E-posta">
+    <input id="registerPassword" type="password" placeholder="Şifre (min 6)">
+    <input id="registerName" placeholder="Takma ad">
+    <button class="btn" id="registerBtn">Kayıt ol</button>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="appView">
+  <div class="card">
+    <div style="font-size:13px;color:#9ca3af">Hoş geldin, <span id="userName"></span></div>
+    <textarea id="postText" placeholder="Bugün seni en çok ne kırdı?"></textarea>
+    <button class="btn" id="postBtn">Paylaş</button>
+    <button class="btn btn-outline" id="logoutBtn" style="margin-top:6px">Çıkış</button>
+  </div>
+  <div id="feed"></div>
+</div>
+
+</div>
+
+<!-- CHAT -->
+<div id="chatBox">
+  <div class="chat-inner">
+    <h3 id="chatTitle"></h3>
+    <div class="chat-messages" id="chatMessages"></div>
+    <input id="chatInput" placeholder="Mesaj yaz...">
+    <button class="btn" onclick="sendMessage()">Gönder</button>
+    <button class="btn btn-outline" onclick="closeChat()" style="margin-top:6px">Kapat</button>
+  </div>
+</div>
+
+<!-- FIREBASE -->
+<script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-firestore-compat.js"></script>
+
+<script>
+/* 🔥 FIREBASE CONFIG */
+const firebaseConfig = {
+  apiKey: "AIzaSyDU_tcHNa0Q1N7qbxs20nD9gB93RXE9ytQ",
+  authDomain: "kirilanlar-63dec.firebaseapp.com",
+  projectId: "kirilanlar-63dec",
+  storageBucket: "kirilanlar-63dec.firebasestorage.app",
+  messagingSenderId: "242840459725",
+  appId: "1:242840459725:web:f5e64ac1ce8965be368c84"
+};
+
+firebase.initializeApp(firebaseConfig);
+const auth=firebase.auth();
+const db=firebase.firestore();
+
+/* AUTH UI */
+loginTab.onclick=()=>{loginTab.classList.add("active");registerTab.classList.remove("active");loginBox.style.display="block";registerBox.style.display="none"}
+registerTab.onclick=()=>{registerTab.classList.add("active");loginTab.classList.remove("active");loginBox.style.display="none";registerBox.style.display="block"}
+
+registerBtn.onclick=async()=>{
+  if(registerPassword.value.length<6)return alert("Şifre kısa");
+  const u=await auth.createUserWithEmailAndPassword(registerEmail.value,registerPassword.value);
+  await u.user.updateProfile({displayName:registerName.value});
+}
+loginBtn.onclick=()=>auth.signInWithEmailAndPassword(loginEmail.value,loginPassword.value);
+logoutBtn.onclick=()=>auth.signOut();
+
+auth.onAuthStateChanged(u=>{
+  if(u){
+    authView.style.display="none";
+    appView.style.display="block";
+    userName.textContent=u.displayName;
+    loadFeed();
+  }else{
+    authView.style.display="block";
+    appView.style.display="none";
+  }
+});
+
+/* POST */
+postBtn.onclick=async()=>{
+  if(!postText.value.trim())return;
+  await db.collection("posts").add({
+    text:postText.value,
+    author:auth.currentUser.displayName,
+    uid:auth.currentUser.uid,
+    likes:[],
+    createdAt:new Date()
+  });
+  postText.value="";
+};
+
+/* FEED */
+function loadFeed(){
+  db.collection("posts").orderBy("createdAt","desc").onSnapshot(s=>{
+    feed.innerHTML="";
+    s.forEach(d=>{
+      const p=d.data();
+      const div=document.createElement("div");
+      div.className="entry";
+      div.innerHTML=`
+        <div>${p.text}</div>
+        <div class="entry-meta">
+          ${p.author}
+          <span class="like" onclick="likePost('${d.id}')">❤️ ${p.likes.length}</span>
+        </div>
+        <div class="comment" onclick="openChat('${p.uid}','${p.author}')">✉️ Mesaj</div>
+      `;
+      feed.appendChild(div);
+    });
+  });
+}
+
+/* LIKE */
+function likePost(id){
+  const ref=db.collection("posts").doc(id);
+  ref.update({likes:firebase.firestore.FieldValue.arrayUnion(auth.currentUser.uid)});
+}
+
+/* CHAT */
+let chatUserId="";
+function openChat(uid,name){
+  chatUserId=uid;
+  chatTitle.textContent=name;
+  chatBox.style.display="block";
+  loadChat();
+}
+function closeChat(){chatBox.style.display="none"}
+function chatId(a,b){return[a,b].sort().join("_")}
+function loadChat(){
+  const id=chatId(auth.currentUser.uid,chatUserId);
+  db.collection("messages").doc(id).collection("msgs")
+  .orderBy("createdAt").onSnapshot(s=>{
+    chatMessages.innerHTML="";
+    s.forEach(m=>{
+      const d=m.data();
+      const div=document.createElement("div");
+      div.textContent=d.fromName+": "+d.text;
+      chatMessages.appendChild(div);
+    });
+  });
+}
+function sendMessage(){
+  if(!chatInput.value.trim())return;
+  const id=chatId(auth.currentUser.uid,chatUserId);
+  db.collection("messages").doc(id).collection("msgs").add({
+    text:chatInput.value,
+    fromName:auth.currentUser.displayName,
+    createdAt:new Date()
+  });
+  chatInput.value="";
+}
+</script>
+</body>
+</html>
+
+{
+  "name": "Kırılanlar",
+  "short_name": "Kırılanlar",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "background_color": "#020617",
+  "theme_color": "#020617",
+  "lang": "tr",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
+
+const CACHE_NAME = "kirilanlar-v1";
+const ASSETS = [
+  "./",
+  "./index.html",
+  "./manifest.json",
+  "./sw.js"
+];
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
+  );
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+    )
+  );
+});
+
+self.addEventListener("fetch", (event) => {
+  event.respondWith(
+    caches.match(event.request).then((cached) => cached || fetch(event.request))
+  );
+});
